@@ -287,8 +287,14 @@ label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
 .fadd{display:flex;gap:8px;align-items:center;margin-top:14px;position:sticky;bottom:0;background:var(--paper);padding:10px 0 16px}
 .fadd .qs{flex:none}.fadd .go{flex:1;min-height:48px;background:var(--acc);color:#fff;font-weight:600;border-radius:12px}
 [data-ficha]{cursor:pointer}
-.gfig{position:relative;height:240px;margin:8px 0}.gfig svg{position:absolute;inset:0;width:100%;height:100%}
-.gtog{display:flex;gap:6px;margin:6px 0}.gtog button{min-height:34px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:13px}.gtog button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.gfig{position:relative;height:220px;margin:6px 0 2px;touch-action:pan-y}.gfig svg{position:absolute;inset:0;width:100%;height:100%}
+.gtog{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:2px}
+.gtog button{min-height:32px;border-radius:8px;padding:0 10px;font-size:12px;font-weight:600;color:var(--mute)}.gtog button.on{background:var(--acc);color:#fff}
+.gdlg>div{max-height:92vh;overflow:auto}
+.gtip{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:4px 0 2px;min-height:34px}
+.gtip .h{display:flex;justify-content:space-between;color:var(--mute);font-weight:600;margin-bottom:2px}
+.gtip .r{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:6px;align-items:center;padding:1px 0}.gtip .r i{width:8px;height:8px;border-radius:50%}
+.gtip .r span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gtip .r b{font-family:"Barlow Condensed",Inter,sans-serif;font-size:14px}.gtip .r.min b{color:light-dark(#1f7a4a,#6fd39b)}
 .gleg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--mute)}.gleg i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
 .gsum{font-size:13px;color:var(--mute);margin:2px 0}
 .hsearch{display:flex;gap:8px;margin:4px 0 10px}.hsearch .in{flex:1;background:var(--paper);border-color:var(--line);font-size:17px}
@@ -360,8 +366,11 @@ label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
 <div class="dlg gdlg" id="gdlg"><div>
   <p id="gtit" style="margin:0;font-weight:600"></p>
   <p class="gsum" id="gsum"></p>
-  <div class="gtog"><button type="button" data-gv="w" class="on">Por semana</button><button type="button" data-gv="d">Por día</button></div>
+  <div class="gtog"><span class="seg"><button type="button" data-gr="1m" class="on">1 mes</button><button type="button" data-gr="3m">3 meses</button><button type="button" data-gr="all">Todo</button></span>
+    <span class="seg"><button type="button" data-gv="w" class="on">Semana</button><button type="button" data-gv="d">Día</button></span></div>
   <div class="gfig"><svg id="gsvg" role="img" aria-label="Evolución del precio"></svg></div>
+  <div class="gtip" id="gtip"></div>
+  <div class="gtog"><span class="seg"><button type="button" data-gm="res" class="on">Resumen</button><button type="button" data-gm="all">Cada súper</button></span></div>
   <div class="gleg" id="gleg"></div>
   <div class="b"><button type="button" class="ok" id="gok">Cerrar</button></div>
 </div></div>
@@ -997,46 +1006,75 @@ renderTabs();
 try{showView(localStorage.getItem('compras-vista')||'comprar')}catch(e){showView('comprar')}
 
 // ---- Gráfico de evolución del precio ----
+const GPAL=['#2563eb','#db2777','#16a34a','#9333ea','#ea580c','#0891b2','#ca8a04','#64748b','#dc2626','#0d9488','#7c3aed','#65a30d','#be185d','#0369a1','#a16207','#4f46e5','#059669','#b91c1c'];
 const GCOL=['#2563eb','#db2777','#16a34a','#9333ea','#ea580c','#0891b2','#ca8a04'];
-let G=null,GV='w',gRO=null;
+let G=null,GV='w',GR='1m',GM='res',GI=-1,gRO=null;
 const isoW=d=>{const t=new Date(d+'T12:00:00'),day=(t.getDay()+6)%7;t.setDate(t.getDate()-day);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
 function pagos(e,n){const k=keyOf({e,n}),out=[];for(const c of H)for(const i of c.items)if(i.p>0&&keyOf(i)===k)out.push({d:c.d,v:+i.p,l:c.l||''});return out.sort((a,b)=>a.d.localeCompare(b.d))}
 async function openChart(e,n){
-  $('gtit').textContent=n||'Producto';$('gsum').textContent='Cargando…';$('gdlg').classList.add('on');
-  const series=[];let unidad='';
+  $('gtit').textContent=n||'Producto';$('gsum').textContent='Cargando…';$('gtip').innerHTML='';$('gdlg').classList.add('on');
+  const series=[];let unidad='';const fr=String(e).startsWith('f:');
   if(e){const h=await histOf(e);const S=h&&(h.p[e]||h.p['0'+e]||h.p[String(e).replace(/^0+/,'')]);
-    if(S){const C=h.c||PR.cadenas||[];for(let c=0;c<C.length;c++){const pts=h.d.map((d,i)=>({d,v:S[i]&&S[i][c]||0})).filter(x=>x.v>0);if(pts.length)series.push({n:(String(e).startsWith('f:')||/^web /.test(C[c])?'':'prom. país ')+(String(e).startsWith('f:')?'web ':'')+C[c],pts})}}
-    if(String(e).startsWith('f:')&&FRM[e])unidad=FRM[e].u==='kg'?'/kg':''}
-  const mine=pagos(e,n);if(mine.length)series.push({n:'lo que pagaste',pts:mine,mine:true});
-  G={series,unidad};drawChart()}
+    if(S){const C=h.c||PR.cadenas||[];for(let c=0;c<C.length;c++){const pts=h.d.map((d,i)=>({d,v:S[i]&&S[i][c]||0})).filter(x=>x.v>0);
+      const web=fr||/^web /.test(C[c]);if(pts.length)series.push({n:fr?'web '+C[c]:C[c],web,pts})}}
+    if(fr&&FRM[e])unidad=FRM[e].u==='kg'?'/kg':''}
+  const mine=pagos(e,n);if(mine.length)series.push({n:'Lo que pagaste',pts:mine,mine:true});
+  G={series,unidad};GI=-1;drawChart()}
 function aggr(pts){if(GV==='d')return pts;const m=new Map();for(const p of pts){const k=isoW(p.d),a=m.get(k)||{d:k,s:0,n:0};a.s+=p.v;a.n++;m.set(k,a)}return [...m.values()].map(a=>({d:a.d,v:a.s/a.n}))}
+// resumen: el más barato en sucursales, el más barato online y el promedio de todas las cadenas, fecha por fecha
+function resumen(S){const by=(f,fn)=>{const m=new Map();for(const s of S.filter(f))for(const p of s.pts){const a=m.get(p.d)||[];a.push(p.v);m.set(p.d,a)}
+    return [...m.entries()].sort((a,b)=>a[0]<b[0]?-1:1).map(([d,a])=>({d,v:fn(a)}))};
+  const mn=a=>Math.min(...a),av=a=>a.reduce((x,y)=>x+y,0)/a.length,out=[];
+  const suc=by(s=>!s.mine&&!s.web,mn),web=by(s=>!s.mine&&s.web,mn),pr=by(s=>!s.mine,av);
+  if(pr.length)out.push({n:'Promedio de cadenas',pts:pr,col:'#94a3b8'});
+  if(suc.length)out.push({n:'Más barato en sucursal',pts:suc,col:'#2563eb'});
+  if(web.length)out.push({n:'Más barato online',pts:web,col:'#16a34a'});
+  return out.concat(S.filter(s=>s.mine))}
 function drawChart(){
   const sv=$('gsvg');if(!G)return;
-  const S=G.series.map(s=>({...s,pts:aggr(s.pts)})).filter(s=>s.pts.length);
-  if(!S.length){$('gsum').textContent='Todavía no hay historial de precios para este producto.';sv.innerHTML='';$('gleg').innerHTML='';return}
-  const all=S.flatMap(s=>s.pts),dates=[...new Set(all.map(p=>p.d))].sort();
-  const first=S.filter(s=>!s.mine&&s.pts.length>1&&s.pts[0].d!==s.pts[s.pts.length-1].d).map(s=>[s.pts[0].v,s.pts[s.pts.length-1].v]);
-  const ch=first.length?Math.exp(first.reduce((a,[x,y])=>a+Math.log(y/x),0)/first.length)-1:null;
+  const cut={'1m':30,'3m':91}[GR];let lastAll='';for(const s of G.series)for(const p of s.pts)if(p.d>lastAll)lastAll=p.d;
+  const lim=cut&&lastAll?new Date(new Date(lastAll).getTime()-cut*864e5).toISOString().slice(0,10):'';
+  const CC=[...new Set(G.series.filter(s=>!s.mine).map(s=>s.n.replace(/^web /,'')))];
+  const base=G.series.map(s=>({...s,col:s.mine?'var(--ink)':GPAL[CC.indexOf(s.n.replace(/^web /,''))%GPAL.length],pts:aggr(s.pts.filter(p=>p.d>=lim))})).filter(s=>s.pts.length);
+  if(!base.length){$('gsum').textContent='Todavía no hay historial de precios para este producto'+(cut?' en este período.':'.');sv.innerHTML='';$('gleg').innerHTML='';$('gtip').innerHTML='';return}
+  const S=GM==='res'?resumen(base):base;
+  const dates=[...new Set(base.flatMap(s=>s.pts.map(p=>p.d)))].sort();
   const fd=d=>{const [y,m,dd]=d.split('-');return dd+'/'+m};
-  $('gsum').textContent=(ch!=null&&dates.length>1?(ch>=0?'Subió ':'Bajó ')+Math.abs(ch*100).toLocaleString('es-AR',{maximumFractionDigits:1})+'% entre el '+fd(dates[0])+' y el '+fd(dates[dates.length-1])+' (promedio de cadenas). ':'')+(GV==='w'?'Promedio por semana.':'Por día.');
-  $('gleg').innerHTML=S.map((s,i)=>`<span><i style="background:${s.mine?'var(--ink)':GCOL[i%GCOL.length]}"></i>${esc(s.n)}</span>`).join('');
-  const draw=()=>{const W=sv.clientWidth,Hh=sv.clientHeight;if(!W)return;
-    const L=54,R=10,T=10,B=24,vs=all.map(p=>p.v),mn=Math.min(...vs),mx=Math.max(...vs),pad=(mx-mn)*.12||mx*.05||1,lo=mn-pad,hi=mx+pad;
-    const t0=new Date(dates[0]).getTime(),t1=new Date(dates[dates.length-1]).getTime();
-    const X=d=>dates.length<2?L+(W-L-R)/2:L+(W-L-R)*(new Date(d).getTime()-t0)/(t1-t0),Y=v=>T+(Hh-T-B)*(1-(v-lo)/(hi-lo));
-    const mon=v=>'$'+Math.round(v).toLocaleString('es-AR');
-    let g=[lo+pad,(lo+hi)/2,hi-pad].map(t=>`<line x1="${L}" x2="${W-R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(t)+4}" text-anchor="end" font-size="11" fill="var(--mute)">${mon(t)}</text>`).join('');
-    const xt=dates.length>1?[dates[0],dates[dates.length-1]]:dates;
-    g+=xt.map((d,i)=>`<text x="${X(d)}" y="${Hh-6}" font-size="11" fill="var(--mute)" text-anchor="${dates.length<2?'middle':i?'end':'start'}">${fd(d)}</text>`).join('');
-    S.forEach((s,i)=>{const col=s.mine?'var(--ink)':GCOL[i%GCOL.length];
-      if(s.pts.length>1)g+=`<polyline fill="none" stroke="${col}" stroke-width="1.5" ${s.mine?'stroke-dasharray="4 3"':''} stroke-linejoin="round" points="${s.pts.map(p=>X(p.d)+','+Y(p.v)).join(' ')}"/>`;
-      g+=s.pts.map(p=>`<circle cx="${X(p.d)}" cy="${Y(p.v)}" r="${s.mine?3.5:2.5}" fill="${s.mine?'var(--paper)':col}" stroke="${col}" stroke-width="1.5"><title>${esc(s.n)} · ${fd(p.d)}: ${mon(p.v)}${G.unidad}${p.l?' · '+esc(p.l):''}</title></circle>`).join('')});
+  const pairs=base.filter(s=>!s.mine&&s.pts.length>1).map(s=>[s.pts[0].v,s.pts[s.pts.length-1].v]);
+  const ch=pairs.length?Math.exp(pairs.reduce((a,[x,y])=>a+Math.log(y/x),0)/pairs.length)-1:null;
+  $('gsum').textContent=(ch!=null&&dates.length>1?(Math.abs(ch)<.005?'Estable':(ch>=0?'Subió ':'Bajó ')+Math.abs(ch*100).toLocaleString('es-AR',{maximumFractionDigits:1})+'%')+' entre el '+fd(dates[0])+' y el '+fd(dates[dates.length-1])+'.':'')+' Tocá el gráfico para ver los precios de cada fecha.';
+  $('gleg').innerHTML=GM==='all'?CC.map((c,i)=>`<span><i style="background:${GPAL[i%GPAL.length]}"></i>${esc(c)}</span>`).join('')+'<span style="width:100%">Línea llena: precio online · punteada: sucursales</span>':S.map(s=>`<span><i style="background:${s.col}"></i>${esc(s.n)}</span>`).join('');
+  if(GI<0||GI>=dates.length)GI=dates.length-1;
+  const mon=v=>'$'+Math.round(v).toLocaleString('es-AR');
+  const tip=()=>{const d=dates[GI];const rows=base.map(s=>{const p=s.pts.find(x=>x.d===d);return p?{n:s.mine?s.n:s.web?s.n.replace(/^web /,'')+' · online':s.n+' · sucursal',v:p.v,col:s.col,mine:s.mine}:null}).filter(Boolean).sort((a,b)=>a.v-b.v);
+    const lbl=GV==='w'?'Semana del '+fd(d):fd(d);
+    $('gtip').innerHTML=`<div class="h"><span>${lbl}</span><span>${rows.length} precio${rows.length===1?'':'s'}</span></div>`+rows.map((r,k)=>`<div class="r${k===0&&rows.length>1?' min':''}"><i style="background:${r.col}"></i><span>${esc(r.n)}</span><b>${mon(r.v)}${G.unidad}</b></div>`).join('')};
+  let X,W;
+  const draw=()=>{W=sv.clientWidth;const Hh=sv.clientHeight;if(!W)return;
+    const vs=S.flatMap(s=>s.pts.map(p=>p.v)),mn=Math.min(...vs),mx=Math.max(...vs),pad=(mx-mn)*.1||mx*.05||1,lo=mn-pad,hi=mx+pad;
+    const L=50,R=8,T=8,B=22,n=dates.length,ix=new Map(dates.map((d,i)=>[d,i]));
+    X=i=>n<2?L+(W-L-R)/2:L+(W-L-R)*i/(n-1);const Y=v=>T+(Hh-T-B)*(1-(v-lo)/(hi-lo));
+    let g=[lo+pad,(lo+hi)/2,hi-pad].map(t=>`<line x1="${L}" x2="${W-R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(t)+4}" text-anchor="end" font-size="10" fill="var(--mute)">${mon(t)}</text>`).join('');
+    const nt=Math.min(n,Math.max(2,Math.floor((W-L)/70))),tk=n<2?[0]:[...new Set(Array.from({length:nt},(_,k)=>Math.round(k*(n-1)/(nt-1))))];
+    g+=tk.map((i,k)=>`<text x="${X(i)}" y="${Hh-5}" font-size="10" fill="var(--mute)" text-anchor="${n<2?'middle':k===0?'start':k===tk.length-1?'end':'middle'}">${fd(dates[i])}</text>`).join('');
+    g+=`<line x1="${X(GI)}" x2="${X(GI)}" y1="${T}" y2="${Hh-B}" stroke="var(--acc)" stroke-width="1" stroke-dasharray="3 3"/>`;
+    const few=n<=12;
+    S.forEach(s=>{const P=s.pts.map(p=>[X(ix.get(p.d)),Y(p.v)]);
+      if(P.length>1)g+=`<polyline fill="none" stroke="${s.col}" stroke-width="${GM==='res'?2:1.25}" ${s.mine?'stroke-dasharray="1 3"':GM==='all'&&!s.web?'stroke-dasharray="5 3"':''} stroke-linejoin="round" stroke-linecap="round" points="${P.map(q=>q.join(',')).join(' ')}"/>`;
+      const sel=s.pts.find(p=>p.d===dates[GI]);
+      if(few||P.length===1)g+=P.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="1.8" fill="${s.col}"/>`).join('');
+      if(sel)g+=`<circle cx="${X(GI)}" cy="${Y(sel.v)}" r="3.5" fill="var(--paper)" stroke="${s.col}" stroke-width="2"/>`});
     sv.innerHTML=g};
-  if(gRO)gRO.disconnect();gRO=new ResizeObserver(draw);gRO.observe(sv);draw()}
+  const pick=ev=>{if(!X||dates.length<2)return;const r=sv.getBoundingClientRect(),x=ev.clientX-r.left;
+    let best=0,bd=1e9;for(let i=0;i<dates.length;i++){const dd=Math.abs(X(i)-x);if(dd<bd){bd=dd;best=i}}
+    if(best!==GI){GI=best;draw();tip()}};
+  sv.onpointerdown=ev=>{pick(ev);sv.setPointerCapture&&sv.setPointerCapture(ev.pointerId)};sv.onpointermove=ev=>{if(ev.buttons||ev.pointerType==='mouse')pick(ev)};
+  if(gRO)gRO.disconnect();gRO=new ResizeObserver(draw);gRO.observe(sv);draw();tip()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-st-n]');if(!b)return;e.stopPropagation();openChart(b.dataset.stE||'',b.dataset.stN)},true);
 $('fst').addEventListener('click',()=>openChart(ean,$('fname').textContent));
 $('gok').addEventListener('click',()=>{$('gdlg').classList.remove('on');if(gRO)gRO.disconnect()});
-document.querySelectorAll('[data-gv]').forEach(b=>b.addEventListener('click',()=>{GV=b.dataset.gv;document.querySelectorAll('[data-gv]').forEach(x=>x.classList.toggle('on',x===b));drawChart()}));
+document.querySelectorAll('[data-gv]').forEach(b=>b.addEventListener('click',()=>{GV=b.dataset.gv;GI=-1;document.querySelectorAll('[data-gv]').forEach(x=>x.classList.toggle('on',x===b));drawChart()}));
+for(const [k,set] of [['gr',v=>GR=v],['gm',v=>GM=v]])document.querySelectorAll('[data-'+k+']').forEach(b=>b.addEventListener('click',()=>{set(b.dataset[k]);GI=-1;document.querySelectorAll('[data-'+k+']').forEach(x=>x.classList.toggle('on',x===b));drawChart()}));
 
 // ---- Buscador de compras pasadas (mismo buscador que Mi lista) ----
 function renderHS(){
