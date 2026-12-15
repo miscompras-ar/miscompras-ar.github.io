@@ -741,8 +741,8 @@ function trendCalc(h,e){
   const period=(ref)=>{let sl=0,n=0;const used=[];
     for(let c=0;c<NC;c++){const a=near(ref,c),b=near(last,c);if(a>0&&b>0){const r=b/a;if(r>.33&&r<3){sl+=Math.log(r);n++;used.push(C[c]||'')}}}
     return n?{v:Math.exp(sl/n)-1,used,desde:h.d[ref]}:null};
-  // referencia: la fecha más reciente con al menos 25 días de diferencia; si no hay, la más vieja (mínimo 5 días)
-  let ref=-1;for(let i=last;i>=0;i--)if((D[last]-D[i])/864e5>=25){ref=i;break}
+  // referencia: la fecha más reciente con al menos 14 días de diferencia; si no hay, la más vieja (mínimo 5 días)
+  let ref=-1;for(let i=last;i>=0;i--)if((D[last]-D[i])/864e5>=14){ref=i;break}
   if(ref<0&&(D[last]-D[0])/864e5>=5)ref=0;
   if(ref<0)return null;
   const r1=period(ref);if(!r1)return null;
